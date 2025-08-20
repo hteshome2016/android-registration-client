@@ -100,6 +100,7 @@ public class RegistrationServiceImpl implements RegistrationService {
     private KeyStoreRepository keyStoreRepository;
     private GlobalParamRepository globalParamRepository;
     private AuditManagerService auditManagerService;
+    public static final String BOOLEAN_FALSE = "false";
 
     @Inject
     public RegistrationServiceImpl(Context context, PacketWriterService packetWriterService,
@@ -164,7 +165,7 @@ public class RegistrationServiceImpl implements RegistrationService {
         for(Modality modality : Modality.values()) {
             bioThresholds.put(modality, getAttemptsCount(modality));
         }
-        this.registrationDto = new RegistrationDto(rid, flowType, process, version, languages, bioThresholds);
+        this.registrationDto = new RegistrationDto(rid, flowType, process, version, languages, bioThresholds, rid);
 
         SharedPreferences.Editor editor = this.context.getSharedPreferences(this.context.getString(R.string.app_name),
                 Context.MODE_PRIVATE).edit();
@@ -190,7 +191,8 @@ public class RegistrationServiceImpl implements RegistrationService {
 
         List<String> selectedHandles = this.globalParamRepository.getSelectedHandles();
         if(selectedHandles != null) {
-            if (this.registrationDto.getFlowType().equals("NEW")) {
+            if (this.registrationDto.getFlowType().equals("NEW") ||
+                 this.registrationDto.getFlowType().equals("Update")) {
                 this.registrationDto.getDemographics().put("selectedHandles", selectedHandles);
             }
         }
@@ -198,11 +200,12 @@ public class RegistrationServiceImpl implements RegistrationService {
 //        try {
             String individualBiometricsFieldId = this.globalParamRepository.getCachedStringGlobalParam(RegistrationConstants.INDIVIDUAL_BIOMETRICS_ID);
             String serverVersion = this.globalParamRepository.getCachedStringGlobalParam(RegistrationConstants.SERVER_VERSION);
+
             for (String fieldName : this.registrationDto.getDemographics().keySet()) {
                 switch (this.registrationDto.getFlowType()) {
                     case "Update":
                         if (this.registrationDto.getDemographics().get(fieldName) != null && (this.registrationDto.getUpdatableFields().contains(fieldName) ||
-                                fieldName.equals("nrcId")))
+                                fieldName.equals("UIN")))
                             packetWriterService.setField(this.registrationDto.getRId(), fieldName, this.registrationDto.getDemographics().get(fieldName));
                         break;
                     case "Correction":
@@ -219,12 +222,12 @@ public class RegistrationServiceImpl implements RegistrationService {
                 document.setType(entry.getValue().getType());
                 document.setFormat(entry.getValue().getFormat());
                 document.setRefNumber(entry.getValue().getRefNumber());
-                document.setDocument(convertImageToPDF(entry.getValue().getContent()));
+                document.setDocument(("pdf".equalsIgnoreCase(entry.getValue().getFormat()))?combineByteArray(entry.getValue().getContent()):convertImageToPDF(entry.getValue().getContent()));
                 Log.i(TAG, entry.getKey() + " >> PDF document size :" + document.getDocument().length);
                 packetWriterService.setDocument(this.registrationDto.getRId(), entry.getKey(), document);
             });
 
-            if (serverVersion.startsWith("1.1.5")) {
+            if (serverVersion!=null && serverVersion.startsWith("1.1.5")) {
                 this.registrationDto.getBestBiometrics(individualBiometricsFieldId, Modality.EXCEPTION_PHOTO).forEach( b -> {
                     Document document = new Document();
                     document.setType("EOP");
@@ -302,6 +305,17 @@ public class RegistrationServiceImpl implements RegistrationService {
             }
         }
         return String.join(RegistrationConstants.COMMA, key);
+    }
+
+    private byte[] combineByteArray(List<byte[]> byteList) {
+        int totalLength = byteList.stream().mapToInt(byteArr -> byteArr.length).sum();
+        byte[] result = new byte[totalLength];
+        int currentPos = 0;
+        for (byte[] byteArr : byteList) {
+            System.arraycopy(byteArr, 0, result, currentPos, byteArr.length);
+            currentPos += byteArr.length;
+        }
+        return result;
     }
 
     private String getAdditionalInfo(Object fieldValue) {
@@ -414,10 +428,10 @@ public class RegistrationServiceImpl implements RegistrationService {
         metaData.put(PacketManagerConstant.META_SUPERVISOR_BIOMETRIC_FILE, null);
         metaData.put(PacketManagerConstant.META_SUPERVISOR_PWD, "true");
         metaData.put(PacketManagerConstant.META_OFFICER_PWD, "true");
-        metaData.put(PacketManagerConstant.META_SUPERVISOR_PIN, "false");
-        metaData.put(PacketManagerConstant.META_OFFICER_PIN, "false");
-        metaData.put(PacketManagerConstant.META_SUPERVISOR_OTP, "false");
-        metaData.put(PacketManagerConstant.META_OFFICER_OTP, "false");
+        metaData.put(PacketManagerConstant.META_SUPERVISOR_PIN, BOOLEAN_FALSE);
+        metaData.put(PacketManagerConstant.META_OFFICER_PIN, BOOLEAN_FALSE);
+        metaData.put(PacketManagerConstant.META_SUPERVISOR_OTP, BOOLEAN_FALSE);
+        metaData.put(PacketManagerConstant.META_OFFICER_OTP, BOOLEAN_FALSE);
         packetWriterService.addMetaInfo(rid, PacketManagerConstant.META_INFO_OPERATIONS_DATA, getLabelValueDTOListString(metaData));
 
         //other metaInfo
@@ -585,7 +599,7 @@ public class RegistrationServiceImpl implements RegistrationService {
                         .withCreationDate(LocalDateTime.now(ZoneId.of("UTC"))).withIndex(UUID.randomUUID().toString())
                         .build())
                 .withSb(biometricsDto.getSignature() == null ? new byte[0] : biometricsDto.getSignature().getBytes(StandardCharsets.UTF_8))
-                .withOthers(OTHER_KEY_EXCEPTION, iso == null ? "true" : "false")
+                .withOthers(OTHER_KEY_EXCEPTION, iso == null ? "true" : BOOLEAN_FALSE)
                 .withOthers(OTHER_KEY_RETRIES, biometricsDto.getNumOfRetries() + EMPTY)
                 .withOthers(OTHER_KEY_SDK_SCORE, biometricsDto.getSdkScore() + EMPTY)
                 .withOthers(OTHER_KEY_FORCE_CAPTURED, biometricsDto.isForceCaptured() + EMPTY)

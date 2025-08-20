@@ -2078,7 +2078,7 @@ class _OperatorBiometricCaptureScanBlockViewState
         const SizedBox(
           height: 40,
         ),
-       /* (biometricAttributeData.title != "Face" &&
+      /*  (biometricAttributeData.title != "Face" &&
                 biometricAttributeData.title != "Exception")
             ? Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

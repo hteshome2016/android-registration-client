@@ -6,6 +6,7 @@
 */
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import 'package:intl/intl.dart';
@@ -268,7 +269,7 @@ class _AgeDateControlState extends State<AgeDateControl> {
                         readOnly: true,
                         controller: dateController,
                         validator: (value) {
-                          if (value == null || value.isEmpty) {
+                          if (widget.field.required == true && (value == null || value.isEmpty)) {
                             return AppLocalizations.of(context)!
                                 .select_value_message;
                           }
@@ -310,7 +311,7 @@ class _AgeDateControlState extends State<AgeDateControl> {
                         controller: ageController,
                         keyboardType: TextInputType.number,
                         validator: (value) {
-                          if (value == null || value.isEmpty) {
+                          if (widget.field.required == true && (value == null || value.isEmpty)) {
                             return AppLocalizations.of(context)!
                                 .select_value_message;
                           }
@@ -324,6 +325,7 @@ class _AgeDateControlState extends State<AgeDateControl> {
                           }
                           saveData();
                         },
+                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                         decoration: InputDecoration(
                           contentPadding: const EdgeInsets.symmetric(
                               vertical: 14, horizontal: 16),

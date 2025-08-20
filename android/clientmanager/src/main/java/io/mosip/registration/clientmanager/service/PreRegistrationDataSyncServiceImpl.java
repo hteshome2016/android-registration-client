@@ -26,6 +26,7 @@ import io.mosip.registration.clientmanager.service.external.PreRegZipHandlingSer
 import io.mosip.registration.clientmanager.spi.MasterDataService;
 import io.mosip.registration.clientmanager.spi.PreRegistrationDataSyncService;
 import io.mosip.registration.clientmanager.dto.registration.RegistrationDto;
+import io.mosip.registration.clientmanager.spi.RegistrationService;
 import io.mosip.registration.clientmanager.spi.SyncRestService;
 import io.mosip.registration.clientmanager.util.SyncRestUtil;
 import io.mosip.registration.packetmanager.util.DateUtils;
@@ -65,11 +66,14 @@ public class PreRegistrationDataSyncServiceImpl implements PreRegistrationDataSy
     SharedPreferences sharedPreferences;
     PreRegistrationList preRegistration;
     GlobalParamRepository globalParamRepository;
+    RegistrationService registrationService;
     private Context context;
     private String result = "";
     ExecutorService executorServiceForPreReg = Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors());
+    public static final String APPLICATION_ID_SYNC_FAILED = "application_id_sync_failed";
+    public static final String ERROR_FETCH_PRE_REG_PACKET = "Failed to fetch pre-reg packet";
 
-    public PreRegistrationDataSyncServiceImpl(Context context,PreRegistrationDataSyncDao preRegistrationDao,MasterDataService masterDataService,SyncRestService syncRestService,PreRegZipHandlingService preRegZipHandlingService,PreRegistrationList preRegistration,GlobalParamRepository globalParamRepository){
+    public PreRegistrationDataSyncServiceImpl(Context context,PreRegistrationDataSyncDao preRegistrationDao,MasterDataService masterDataService,SyncRestService syncRestService,PreRegZipHandlingService preRegZipHandlingService,PreRegistrationList preRegistration,GlobalParamRepository globalParamRepository,RegistrationService registrationService){
         this.context = context;
         this.preRegistrationDao = preRegistrationDao;
         this.masterDataService = masterDataService;
@@ -77,6 +81,7 @@ public class PreRegistrationDataSyncServiceImpl implements PreRegistrationDataSy
         this.preRegZipHandlingService = preRegZipHandlingService;
         this.preRegistration = preRegistration;
         this.globalParamRepository = globalParamRepository;
+        this.registrationService = registrationService;
         sharedPreferences = this.context.getSharedPreferences(
                 this.context.getString(R.string.app_name),
                 Context.MODE_PRIVATE);
@@ -87,9 +92,8 @@ public class PreRegistrationDataSyncServiceImpl implements PreRegistrationDataSy
         Log.i(TAG,"Fetching Pre-Registration Id's started {}");
 
         CenterMachineDto centerMachineDto = this.masterDataService.getRegistrationCenterMachineDetails();
-        Log.i(TAG,"Pre-Registration get center Id"+ centerMachineDto.getCenterId());
         if (centerMachineDto == null) {
-            result = "application_id_sync_failed";
+            result = APPLICATION_ID_SYNC_FAILED;
             onFinish.run();
             return;
         }
@@ -135,19 +139,19 @@ public class PreRegistrationDataSyncServiceImpl implements PreRegistrationDataSy
                            result = "";
                            onFinish.run();
                         } catch (Exception e) {
-                            result = "application_id_sync_failed";
-                            Log.e(TAG, "application_id_sync_failed", e);
+                            result = APPLICATION_ID_SYNC_FAILED;
+                            Log.e(TAG, APPLICATION_ID_SYNC_FAILED, e);
                             Toast.makeText(context, "Application Id Sync failed " + error.getMessage(), Toast.LENGTH_LONG).show();
                             onFinish.run();
                         }
 
                     } else {
-                        result = "application_id_sync_failed";
+                        result = APPLICATION_ID_SYNC_FAILED;
                         Toast.makeText(context, "Application Id Sync failed " + error.getMessage(), Toast.LENGTH_LONG).show();
                         onFinish.run();
                     }
                 } else {
-                    result = "application_id_sync_failed";
+                    result = APPLICATION_ID_SYNC_FAILED;
                     Toast.makeText(context, "Application Id Sync failed with status code : " + response.code(), Toast.LENGTH_LONG).show();
                     onFinish.run();
                 }
@@ -155,7 +159,7 @@ public class PreRegistrationDataSyncServiceImpl implements PreRegistrationDataSy
             @Override
             public void onFailure(Call<ResponseWrapper<PreRegistrationIdsDto>> call, Throwable t) {
                 Log.e(TAG,"Application Data Sync "+ t);
-                result = "application_id_sync_failed";
+                result = APPLICATION_ID_SYNC_FAILED;
                 Toast.makeText(context, "Application Id Sync failed", Toast.LENGTH_LONG).show();
                 onFinish.run();
             }
@@ -175,13 +179,13 @@ public class PreRegistrationDataSyncServiceImpl implements PreRegistrationDataSy
                                 try {
                                     fetchPreRegistration(preRegDetail.getKey(), String.valueOf(Timestamp.from(Instant.parse(preRegDetail.getValue()))));
                                 } catch (Exception e) {
-                                    Log.e(TAG,"Failed to fetch pre-reg packet", e);
+                                    Log.e(TAG,ERROR_FETCH_PRE_REG_PACKET, e);
                                 }
                             }
                         }
                 );
             } catch (Exception ex) {
-                Log.e(TAG,"Failed to fetch pre-reg packet", ex);
+                Log.e(TAG,ERROR_FETCH_PRE_REG_PACKET, ex);
             }
         }
         Log.e(TAG,"Added Pre-Registration packet fetch task in parallel mode completed");
@@ -203,12 +207,12 @@ public class PreRegistrationDataSyncServiceImpl implements PreRegistrationDataSy
                 attributeData = setPacketToResponse(decryptedPacket, preRegistrationId);
             }
         } catch (Exception e) {
-            Log.e(TAG,"Failed to fetch pre-reg packet", e);
+            Log.e(TAG,ERROR_FETCH_PRE_REG_PACKET, e);
         }
         return attributeData;
     }
 
-    private PreRegistrationList fetchPreRegistration(String preRegistrationId, String lastUpdatedTimeStamp) throws ClientCheckedException {
+    private PreRegistrationList fetchPreRegistration(String preRegistrationId, String lastUpdatedTimeStamp) throws Exception {
         Log.i(TAG,"Fetching Pre-Registration started for {}"+ preRegistrationId);
        // PreRegistrationList preRegistration;
 
@@ -220,17 +224,23 @@ public class PreRegistrationDataSyncServiceImpl implements PreRegistrationDataSy
             try {
                 preRegistration = downloadAndSavePacket(preRegistrationId, lastUpdatedTimeStamp);
             } catch (ExecutionException | InterruptedException e) {
+                this.registrationService.getRegistrationDto().getDocuments().clear();
+                this.registrationService.getRegistrationDto().getDemographics().clear();
                 throw new RuntimeException(e);
             }
             return preRegistration;
         }
 
-        if(lastUpdatedTimeStamp == null /*||
-                preRegistration.getLastUpdatedPreRegTimeStamp().before(lastUpdatedTimeStamp)*/) {
+        Timestamp updatedPreRegTimeStamp = Timestamp.valueOf(preRegistration.getLastUpdatedPreRegTimeStamp());
+        Timestamp lastUpdatedTime = Timestamp.valueOf(lastUpdatedTimeStamp);
+        if(lastUpdatedTimeStamp == null ||
+                updatedPreRegTimeStamp.before(lastUpdatedTime)) {
             Log.i(TAG,"Pre-Registration ID is not up-to-date downloading {}"+ preRegistrationId);
             try {
-                return downloadAndSavePacket(preRegistrationId, lastUpdatedTimeStamp);
+                preRegistration = downloadAndSavePacket(preRegistrationId, lastUpdatedTimeStamp);
             } catch (ExecutionException | InterruptedException e) {
+                this.registrationService.getRegistrationDto().getDocuments().clear();
+                this.registrationService.getRegistrationDto().getDemographics().clear();
                 throw new RuntimeException(e);
             }
         }
@@ -253,10 +263,9 @@ public class PreRegistrationDataSyncServiceImpl implements PreRegistrationDataSy
     }
 
     private PreRegistrationList downloadAndSavePacket(@NonNull String preRegistrationId,
-                                                      String lastUpdatedTimeStamp) throws ClientCheckedException, ExecutionException, InterruptedException {
+                                                     String lastUpdatedTimeStamp) throws ClientCheckedException, ExecutionException, InterruptedException {
 
         CenterMachineDto centerMachineDto = this.masterDataService.getRegistrationCenterMachineDetails();
-        Log.i(TAG,"Pre-Registration get center Id"+ centerMachineDto.getCenterId() + centerMachineDto.getMachineId());
         if (centerMachineDto == null) {
             throw new ClientCheckedException(context, R.string.err_001);
         }
@@ -333,8 +342,10 @@ public class PreRegistrationDataSyncServiceImpl implements PreRegistrationDataSy
 
         Calendar cal = Calendar.getInstance();
         cal.setTime(reqTime);
-        cal.add(Calendar.DATE,
-                Integer.parseInt(String.valueOf(this.globalParamRepository.getCachedStringGlobalParam(RegistrationConstants.PRE_REG_DAYS_LIMIT))));
+        if(this.globalParamRepository.getCachedStringGlobalParam(RegistrationConstants.PRE_REG_DAYS_LIMIT)!=null) {
+            cal.add(Calendar.DATE,
+                    Integer.parseInt(String.valueOf(this.globalParamRepository.getCachedStringGlobalParam(RegistrationConstants.PRE_REG_DAYS_LIMIT))));
+        }
 
         return formatDate(cal);
 

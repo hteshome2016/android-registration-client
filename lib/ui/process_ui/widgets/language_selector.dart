@@ -13,6 +13,7 @@ import 'package:registration_client/model/process.dart';
 
 import 'package:registration_client/provider/global_provider.dart';
 import 'package:registration_client/provider/registration_task_provider.dart';
+import 'package:registration_client/ui/process_ui/lost_process.dart';
 
 import 'package:registration_client/ui/process_ui/new_process.dart';
 import 'package:registration_client/ui/process_ui/update_process.dart';
@@ -45,6 +46,11 @@ class _LanguageSelectorState extends State<LanguageSelector> {
     if (widget.newProcess.id == "UPDATE") {
       Navigator.pushNamed(context, UpdateProcess.routeName,
           arguments: {"process": widget.newProcess});
+    }
+
+    if (widget.newProcess.id == "LOST") {
+      Navigator.pushNamed(context, LostProcess.routeName,
+      arguments: {"process": widget.newProcess});
     }
   }
 
@@ -106,7 +112,7 @@ class _LanguageSelectorState extends State<LanguageSelector> {
   _getDataEntryLabel() {
     String dataEntryLanguage = "";
     context.watch<GlobalProvider>().chosenLang.forEach((element) {
-      String code = globalProvider.languageToCodeMapper[element]!;
+      String code = context.read<GlobalProvider>().selectedLanguage;
       dataEntryLanguage +=
           " / ${AppLocalizations.of(context)!.dataEntryLanguage(code)}";
     });
@@ -116,7 +122,7 @@ class _LanguageSelectorState extends State<LanguageSelector> {
   _getNotificationLabel() {
     String notificationLanguage = "";
     context.watch<GlobalProvider>().chosenLang.forEach((element) {
-      String code = globalProvider.languageToCodeMapper[element]!;
+      String code = context.read<GlobalProvider>().selectedLanguage;
       notificationLanguage +=
           " / ${AppLocalizations.of(context)!.notificationLanguage(code)}";
     });
@@ -184,8 +190,8 @@ class _LanguageSelectorState extends State<LanguageSelector> {
                 child: Text(
                   _getDataEntryLabel(),
                   style: TextStyle(
-                    fontSize: isMobileSize ? 15 : 18,
-                    fontWeight: bold,
+                    fontSize: isMobileSize ? 10 : 16,
+                    fontWeight: semiBold,
                   ),
                 ),
               ),
@@ -238,7 +244,7 @@ class _LanguageSelectorState extends State<LanguageSelector> {
                 child: Text(
                   _getNotificationLabel(),
                   style: TextStyle(
-                    fontSize: isMobileSize ? 15 : 18,
+                    fontSize: isMobileSize ? 10 : 16,
                     fontWeight: semiBold,
                   ),
                 ),

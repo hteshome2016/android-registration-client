@@ -52,8 +52,8 @@ public class RegistrationDto extends Observable {
     private static final String BIO_KEY_PATTERN = "%s_%s_";
 
     //TODO take it from config
-    public static final String dateFormatConfig = "yyyy/MM/dd";
-    public static final String ageGroupConfig = "{'INFANT':'0-5','MINOR':'6-17','ADULT':'18-200'}";
+    public static final String DATE_FORMAT_CONFIG = "yyyy/MM/dd";
+    public static final String AGE_GROUP_CONFIG = "{'INFANT':'0-5','MINOR':'6-17','ADULT':'18-200'}";
 
     private String rId;
     private String flowType;
@@ -82,10 +82,13 @@ public class RegistrationDto extends Observable {
     public Map<Modality, Object> BIO_DEVICES;
     private OperatorDto maker;
     private OperatorDto reviewer;
+    public Map<String, String> SELECTED_CODES = new HashMap<>();
+
+    private String applicationId;
 
     public RegistrationDto(@NonNull String rid, @NonNull String flowType, @NonNull String process,
                            @NonNull Double schemaVersion, @NonNull List<String> languages,
-                           @NonNull Map<Modality, Integer> bioThresholds) {
+                           @NonNull Map<Modality, Integer> bioThresholds, @NonNull String applicationId) {
         this.rId = rid;
         this.flowType = flowType;
         this.process = process;
@@ -102,30 +105,31 @@ public class RegistrationDto extends Observable {
         this.BIO_THRESHOLDS = bioThresholds;
         this.CAPTURED_BIO_FIELDS = new HashSet<>();
         this.BIO_DEVICES = new HashMap<>();
+        this.applicationId = applicationId;
     }
 
     public void setMakerDetails() {
-
+        //TODO
     }
 
     public void setReviewerDetails() {
-
+        //TODO
     }
 
     public void setDateField(String fieldId, String subType, String day, String month, String year) {
         if(isValidValue(day) && isValidValue(month) && isValidValue(year)) {
             LocalDate date = LocalDate.of(Integer.valueOf(year), Integer.valueOf(month), Integer.valueOf(day));
-            this.demographics.put(fieldId, date.format(DateTimeFormatter.ofPattern(dateFormatConfig)));
+            this.demographics.put(fieldId, date.format(DateTimeFormatter.ofPattern(DATE_FORMAT_CONFIG)));
             try {
-                JSONObject configJson = new JSONObject(ageGroupConfig);
+                JSONObject configJson = new JSONObject(AGE_GROUP_CONFIG);
                 Iterator<String> itr = configJson.keys();
                 while(itr.hasNext()) {
                     String group = itr.next();
                     String[] range = configJson.getString(group).split("-");
                     int ageInYears = Period.between(date, LocalDate.now(ZoneId.of("UTC"))).getYears();
                     if(ValueRange.of(Long.valueOf(range[0]), Long.valueOf(range[1])).isValidIntValue(ageInYears)) {
-                        AGE_GROUPS.put(String.format("%s_%s", fieldId, RegistrationConstants.AGE_GROUP), group);
-                        AGE_GROUPS.put(String.format("%s_%s", fieldId, RegistrationConstants.AGE), ageInYears);
+                        AGE_GROUPS.put(String.format(BIO_KEY, fieldId, RegistrationConstants.AGE_GROUP), group);
+                        AGE_GROUPS.put(String.format(BIO_KEY, fieldId, RegistrationConstants.AGE), ageInYears);
 
                         if(APPLICANT_DOB_SUBTYPE.equals(subType)) {
                             AGE_GROUPS.put(RegistrationConstants.AGE_GROUP, group);
@@ -398,6 +402,7 @@ public class RegistrationDto extends Observable {
         this.biometrics.clear();
         this.AGE_GROUPS.clear();
         this.EXCEPTIONS.clear();
+        this.SELECTED_CODES.clear();
         this.selectedLanguages.removeIf(o->true);
 
         deleteObservers();
@@ -406,6 +411,7 @@ public class RegistrationDto extends Observable {
     public void changeUpdatableFieldGroups() {
         this.demographics.clear();
         this.AGE_GROUPS.clear();
+        this.SELECTED_CODES.clear();
         clearAndNotifyAllObservers();
     }
 
@@ -445,6 +451,7 @@ public class RegistrationDto extends Observable {
         allIdentityDetails.putAll(this.documents);
         allIdentityDetails.putAll(this.biometrics);
         allIdentityDetails.putAll(this.AGE_GROUPS);
+        allIdentityDetails.putAll(this.SELECTED_CODES);
         allIdentityDetails.put("isBioException", this.EXCEPTIONS.size() > 0);
         if(!allIdentityDetails.containsKey(RegistrationConstants.AGE))
             allIdentityDetails.put(RegistrationConstants.AGE, 0);

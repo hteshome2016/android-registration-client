@@ -70,6 +70,10 @@ class _NewProcessScreenContentState extends State<NewProcessScreenContent> {
       return const SizedBox.shrink();
     }
 
+    if (e.inputRequired == false) {
+      return const SizedBox.shrink();
+    }
+
     switch (e.controlType) {
       case "checkbox":
         if (e.subType == "gender") {
@@ -105,7 +109,7 @@ class _NewProcessScreenContentState extends State<NewProcessScreenContent> {
           return GenderControl(field: e, validation: regexPattern);
         }
         if (e.fieldType == "dynamic") {
-          return (e.id != "countryCode") ? DynamicDropDownControl(field: e, validation: regexPattern):const SizedBox.shrink();
+          return DynamicDropDownControl(field: e, validation: regexPattern);
         }
         return DropDownControl(
           validation: regexPattern,
@@ -162,16 +166,15 @@ class _NewProcessScreenContentState extends State<NewProcessScreenContent> {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        // if (widget.screen.preRegFetchRequired == true) ...[
-        //   PreRegDataControl(
-        //       screen: widget.screen,
-        //       onFetched: () {
-        //         setState(() {
-        //           refreshValue = 1;
-        //         });
-        //       }),
-        // ],
-        const SizedBox(height: 10),
+        if (widget.screen.preRegFetchRequired == true) ...[
+          PreRegDataControl(
+              screen: widget.screen,
+              onFetched: () {
+                setState(() {
+                  refreshValue = 1;
+                });
+              }),
+        ],
         (context.watch<GlobalProvider>().preRegControllerRefresh)
             ? const CircularProgressIndicator()
             : Form(

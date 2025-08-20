@@ -227,7 +227,6 @@ class _OperatorBiometricsCaptureState
                     },
                   ).then((value) {
                     isOperatorBiometricSaved = value;
-                    setState(() {});
                   });
 
                   setState(() {
